@@ -1,0 +1,56 @@
+# Oracle + mint coordinator (stateless, horizontally scalable).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oracle
+  namespace: predixion
+  labels: { app: oracle }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: oracle }
+  template:
+    metadata:
+      labels: { app: oracle }
+    spec:
+      containers:
+        - name: oracle
+          image: predixion/oracle:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: MINT_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: predixion-config, key: MINT_SERVICE_URL } }
+            - name: APPLE_SPORTS_API_URL
+              valueFrom: { configMapKeyRef: { name: predixion-config, key: APPLE_SPORTS_API_URL } }
+            - name: FIFA_API_URL
+              valueFrom: { configMapKeyRef: { name: predixion-config, key: FIFA_API_URL } }
+            - name: APPLE_SPORTS_API_KEY
+              valueFrom: { secretKeyRef: { name: predixion-secrets, key: APPLE_SPORTS_API_KEY } }
+            - name: FIFA_API_KEY
+              valueFrom: { secretKeyRef: { name: predixion-secrets, key: FIFA_API_KEY } }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oracle
+  namespace: predixion
+  labels: { app: oracle }
+spec:
+  selector: { app: oracle }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

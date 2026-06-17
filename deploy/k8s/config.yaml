@@ -1,0 +1,28 @@
+# Non-secret service wiring. Service DNS names follow <service>.<namespace>.svc.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: predixion-config
+  namespace: predixion
+data:
+  MINT_SERVICE_URL: "http://mint:8080"
+  ORACLE_SERVICE_URL: "http://oracle:8000"
+  # Optional live data sources for the oracle (leave blank to use the
+  # deterministic stub). Set the matching keys in the Secret below.
+  APPLE_SPORTS_API_URL: ""
+  FIFA_API_URL: ""
+---
+# Secrets. In production, create these with `kubectl create secret` or an
+# external secrets manager rather than committing real values.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: predixion-secrets
+  namespace: predixion
+type: Opaque
+stringData:
+  # Used only by the web app's SIMULATED fallback signer; the real signing key
+  # lives inside the mint pod's persistent volume.
+  PREDIXION_SIGNING_SECRET: "change-me-in-production"
+  APPLE_SPORTS_API_KEY: ""
+  FIFA_API_KEY: ""

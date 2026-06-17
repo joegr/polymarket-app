@@ -1,0 +1,23 @@
+# Development override: hot-reloading web service.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# Runs the Next.js dev server with the source bind-mounted so UI edits apply
+# instantly (no image rebuild). The Rust + Python services still run from their
+# built images, exactly as in production.
+
+services:
+  web:
+    build:
+      context: .
+      target: builder
+    command: npm run dev
+    environment:
+      - MINT_SERVICE_URL=http://mint:8080
+      - ORACLE_SERVICE_URL=http://oracle:8000
+      - PREDIXION_SIGNING_SECRET=${PREDIXION_SIGNING_SECRET:-local-dev-secret}
+      - WATCHPACK_POLLING=true
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next

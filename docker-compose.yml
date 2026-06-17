@@ -1,43 +1,90 @@
+# Predixion - decoupled, post-quantum prediction-market stack.
+#
+# Three independently-deployable microservices on a private bridge network.
+# Each service is built, scaled, and replaced on its own; they communicate only
+# over the compose network using service names. Copy .env.example -> .env to
+# override any value (ports, secrets, live data sources).
+
 services:
   # Next.js web app (UI + API routes). Server-side API routes reach the
   # backends over the compose network via their service names.
   web:
     build: .
+    image: predixion/web:latest
+    restart: unless-stopped
     environment:
       - MINT_SERVICE_URL=http://mint:8080
       - ORACLE_SERVICE_URL=http://oracle:8000
-      - PREDIXION_SIGNING_SECRET=local-dev-secret
+      - PREDIXION_SIGNING_SECRET=${PREDIXION_SIGNING_SECRET:-change-me-in-production}
     depends_on:
-      - mint
-      - oracle
+      mint:
+        condition: service_healthy
+      oracle:
+        condition: service_healthy
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - predixion
 
   # Rust post-quantum minting + hash-chained ledger service.
+  # Persists its Dilithium/Kyber identity + the ledger to a named volume so
+  # restarts keep the same signing key and the chain stays verifiable.
   mint:
     build: ./backend/rust
+    image: predixion/mint:latest
+    restart: unless-stopped
     environment:
       - PORT=8080
       - LEDGER_PATH=/data/ledger.json
+      - KEY_PATH=/data/node-keys.json
     volumes:
       - mint-data:/data
     ports:
-      - "8080:8080"
+      - "${MINT_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - predixion
 
   # Python oracle (Apple Sports / FIFA) + mint coordinator.
   oracle:
     build: ./backend/python
+    image: predixion/oracle:latest
+    restart: unless-stopped
     environment:
       - MINT_SERVICE_URL=http://mint:8080
       # Optional live data sources (deterministic stub used if unset):
-      # - APPLE_SPORTS_API_URL=
-      # - APPLE_SPORTS_API_KEY=
-      # - FIFA_API_URL=
-      # - FIFA_API_KEY=
+      - APPLE_SPORTS_API_URL=${APPLE_SPORTS_API_URL:-}
+      - APPLE_SPORTS_API_KEY=${APPLE_SPORTS_API_KEY:-}
+      - FIFA_API_URL=${FIFA_API_URL:-}
+      - FIFA_API_KEY=${FIFA_API_KEY:-}
     depends_on:
-      - mint
+      mint:
+        condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${ORACLE_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - predixion
+
+networks:
+  predixion:
+    driver: bridge
 
 volumes:
   mint-data:

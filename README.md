@@ -35,11 +35,26 @@ backend operators. Pricing is driven by an **LMSR automated market maker**.
 
 ## Run locally
 
+**App only** (uses the simulated PQ + stub oracle fallbacks):
+
 ```bash
 npm install
 npm run dev
 # open http://localhost:3000
 ```
+
+**Full decoupled stack** (web + Rust PQ mint + Python oracle) via Docker:
+
+```bash
+cp .env.example .env
+make up          # build + start all three services
+make health      # check web / mint / oracle
+make down        # stop (make nuke to also wipe the ledger volume)
+```
+
+`make dev` runs the same stack with a hot-reloading web container. For
+Kubernetes and the full architecture, see **[DEPLOYMENT.md](./DEPLOYMENT.md)**
+and **[backend/README.md](./backend/README.md)**.
 
 ## Try the full flow
 

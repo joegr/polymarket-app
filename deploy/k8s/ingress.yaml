@@ -1,0 +1,26 @@
+# Public entrypoint. Only the web service is exposed; mint + oracle stay
+# internal (ClusterIP) and are never reachable from outside the cluster.
+# Requires an ingress controller (e.g. ingress-nginx). Adjust host + TLS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: predixion
+  namespace: predixion
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  # tls:
+  #   - hosts: [predixion.example.com]
+  #     secretName: predixion-tls
+  rules:
+    - host: predixion.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

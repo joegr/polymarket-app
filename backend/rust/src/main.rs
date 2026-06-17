@@ -50,10 +50,18 @@ struct HealthResponse {
 #[tokio::main]
 async fn main() {
     let path = std::env::var("LEDGER_PATH").unwrap_or_else(|_| "ledger.json".to_string());
+    let key_path = std::env::var("KEY_PATH").unwrap_or_else(|_| "node-keys.json".to_string());
     let port = std::env::var("PORT").unwrap_or_else(|_| "8080".to_string());
 
+    let signer = Signer::load_or_persist(std::path::Path::new(&key_path));
+    println!(
+        "node identity loaded: {} fingerprint={}",
+        signer.signature_scheme(),
+        signer.public_key_fingerprint()
+    );
+
     let state = Arc::new(AppState {
-        signer: Signer::generate(),
+        signer,
         ledger: Ledger::load(path.into()),
     });
 

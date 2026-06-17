@@ -10,10 +10,14 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use pqcrypto_dilithium::dilithium3;
 use pqcrypto_kyber::kyber768;
-use pqcrypto_traits::kem::{Ciphertext as _, SharedSecret as _};
-use pqcrypto_traits::sign::{DetachedSignature as _, PublicKey as _};
+use pqcrypto_traits::kem::{Ciphertext as _, PublicKey as _, SecretKey as _, SharedSecret as _};
+use pqcrypto_traits::sign::{
+    DetachedSignature as _, PublicKey as _, SecretKey as _,
+};
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
+use std::path::Path;
 
 /// Long-lived signing + encryption identity for this minting node.
 pub struct Signer {
@@ -23,12 +27,70 @@ pub struct Signer {
     kem_sk: kyber768::SecretKey,
 }
 
+#[derive(Serialize, Deserialize)]
+struct KeyFile {
+    scheme_sig: String,
+    scheme_kem: String,
+    sig_pk: String,
+    sig_sk: String,
+    kem_pk: String,
+    kem_sk: String,
+}
+
 impl Signer {
     /// Generate fresh Dilithium + Kyber keypairs for the node.
     pub fn generate() -> Self {
         let (sig_pk, sig_sk) = dilithium3::keypair();
         let (kem_pk, kem_sk) = kyber768::keypair();
         Self { sig_pk, sig_sk, kem_pk, kem_sk }
+    }
+
+    /// Load the node identity from `path`, or generate + persist a fresh one.
+    ///
+    /// Persisting the keypair is essential for a decoupled deployment: if the
+    /// mint service restarts with new keys, every previously-signed block would
+    /// fail verification. The key file is written with `0600` permissions.
+    pub fn load_or_persist(path: &Path) -> Self {
+        if let Some(signer) = Self::try_load(path) {
+            return signer;
+        }
+        let signer = Self::generate();
+        signer.persist(path);
+        signer
+    }
+
+    fn try_load(path: &Path) -> Option<Self> {
+        let raw = std::fs::read_to_string(path).ok()?;
+        let kf: KeyFile = serde_json::from_str(&raw).ok()?;
+        Some(Self {
+            sig_pk: dilithium3::PublicKey::from_bytes(&B64.decode(kf.sig_pk).ok()?).ok()?,
+            sig_sk: dilithium3::SecretKey::from_bytes(&B64.decode(kf.sig_sk).ok()?).ok()?,
+            kem_pk: kyber768::PublicKey::from_bytes(&B64.decode(kf.kem_pk).ok()?).ok()?,
+            kem_sk: kyber768::SecretKey::from_bytes(&B64.decode(kf.kem_sk).ok()?).ok()?,
+        })
+    }
+
+    fn persist(&self, path: &Path) {
+        let kf = KeyFile {
+            scheme_sig: "Dilithium3".into(),
+            scheme_kem: "Kyber768".into(),
+            sig_pk: B64.encode(self.sig_pk.as_bytes()),
+            sig_sk: B64.encode(self.sig_sk.as_bytes()),
+            kem_pk: B64.encode(self.kem_pk.as_bytes()),
+            kem_sk: B64.encode(self.kem_sk.as_bytes()),
+        };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&kf) {
+            if std::fs::write(path, json).is_ok() {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+                }
+            }
+        }
     }
 
     pub fn signature_scheme(&self) -> &'static str {

@@ -1,0 +1,66 @@
+# Post-quantum minting service. A StatefulSet gives it stable persistent
+# storage so its Dilithium/Kyber identity and the hash-chained ledger survive
+# restarts and rescheduling — essential for signature verifiability.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mint
+  namespace: predixion
+  labels: { app: mint }
+spec:
+  serviceName: mint
+  replicas: 1
+  selector:
+    matchLabels: { app: mint }
+  template:
+    metadata:
+      labels: { app: mint }
+    spec:
+      containers:
+        - name: mint
+          image: predixion/mint:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: LEDGER_PATH
+              value: /data/ledger.json
+            - name: KEY_PATH
+              value: /data/node-keys.json
+          volumeMounts:
+            - name: mint-data
+              mountPath: /data
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+  volumeClaimTemplates:
+    - metadata:
+        name: mint-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mint
+  namespace: predixion
+  labels: { app: mint }
+spec:
+  selector: { app: mint }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
