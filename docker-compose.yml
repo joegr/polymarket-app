@@ -1,0 +1,43 @@
+services:
+  # Next.js web app (UI + API routes). Server-side API routes reach the
+  # backends over the compose network via their service names.
+  web:
+    build: .
+    environment:
+      - MINT_SERVICE_URL=http://mint:8080
+      - ORACLE_SERVICE_URL=http://oracle:8000
+      - PREDIXION_SIGNING_SECRET=local-dev-secret
+    depends_on:
+      - mint
+      - oracle
+    ports:
+      - "3000:3000"
+
+  # Rust post-quantum minting + hash-chained ledger service.
+  mint:
+    build: ./backend/rust
+    environment:
+      - PORT=8080
+      - LEDGER_PATH=/data/ledger.json
+    volumes:
+      - mint-data:/data
+    ports:
+      - "8080:8080"
+
+  # Python oracle (Apple Sports / FIFA) + mint coordinator.
+  oracle:
+    build: ./backend/python
+    environment:
+      - MINT_SERVICE_URL=http://mint:8080
+      # Optional live data sources (deterministic stub used if unset):
+      # - APPLE_SPORTS_API_URL=
+      # - APPLE_SPORTS_API_KEY=
+      # - FIFA_API_URL=
+      # - FIFA_API_KEY=
+    depends_on:
+      - mint
+    ports:
+      - "8000:8000"
+
+volumes:
+  mint-data:

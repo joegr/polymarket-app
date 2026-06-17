@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+.env*.local
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+
+# Rust backend
+backend/rust/target
+ledger.json
+
+# Python backend
+backend/python/.venv
+__pycache__
+*.pyc

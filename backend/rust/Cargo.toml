@@ -1,0 +1,25 @@
+[package]
+name = "predixion-mint"
+version = "0.1.0"
+edition = "2021"
+description = "Post-quantum minting + hash-chained ledger service for Predixion prediction markets"
+
+[dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.5", features = ["cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha3 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+rand = "0.8"
+aes-gcm = "0.10"
+# Post-quantum primitives (NIST PQC selections).
+pqcrypto-dilithium = "0.5"   # ML-DSA / Dilithium3 signatures
+pqcrypto-kyber = "0.8"       # ML-KEM / Kyber768 key encapsulation
+pqcrypto-traits = "0.3"
+
+[[bin]]
+name = "predixion-mint"
+path = "src/main.rs"
