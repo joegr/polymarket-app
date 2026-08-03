@@ -21,8 +21,12 @@ metadata:
   namespace: predixion
 type: Opaque
 stringData:
-  # Used only by the web app's SIMULATED fallback signer; the real signing key
-  # lives inside the mint pod's persistent volume.
+  # Seeds the web app's classical fallback identity; the post-quantum signing
+  # key lives inside the mint pod's persistent volume.
   PREDIXION_SIGNING_SECRET: "change-me-in-production"
+  # Gates every admin action. The web pods run with NODE_ENV=production, so an
+  # empty value here makes admin routes fail closed (503) rather than trusting
+  # a client-supplied actor id.
+  ADMIN_API_KEY: "change-me-in-production"
   APPLE_SPORTS_API_KEY: ""
   FIFA_API_KEY: ""

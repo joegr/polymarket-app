@@ -54,13 +54,24 @@ async def mint(req: coordinator.MintRequest) -> dict:
         raise HTTPException(status_code=502, detail=f"Mint backend error: {exc}") from exc
 
 
+class VerifyAndMintRequest(oracle.OracleQuery):
+    """An oracle query plus the market the result should be minted against.
+
+    The market id is required: the previous version minted under `q.query`
+    (a team code such as "ARG"), so every ledger block produced this way was
+    attributed to the wrong market — or to no market at all.
+    """
+
+    marketId: str
+
+
 @app.post("/oracle/verify-and-mint")
-async def verify_and_mint(q: oracle.OracleQuery) -> dict:
+async def verify_and_mint(q: VerifyAndMintRequest) -> dict:
     """Convenience: verify a deterministic outcome and mint it in one call."""
-    result = await oracle.verify(q)
+    result = await oracle.verify(oracle.OracleQuery(**q.model_dump(exclude={"marketId"})))
     payload = result.model_dump_json()
     mint_req = coordinator.MintRequest(
-        marketId=q.query,
+        marketId=q.marketId,
         outcome=result.derivedOutcome,
         resolutionMode="oracle",
         payload=payload,

@@ -31,22 +31,42 @@ export default function ChainPage() {
             <Boxes size={22} className="text-brand2" /> Result Ledger
           </h1>
           <p className="text-muted text-sm mt-1">
-            Append-only, hash-chained record of every minted market result. Each block is
-            post-quantum signed and the result payload is encrypted.
+            Append-only, hash-chained record of every minted market result. Each block commits to
+            its ciphertext, schemes, and signer, and is signed over that commitment.
           </p>
         </div>
         <div
           className={`chip ${integrity.valid ? "text-emerald-400 border-emerald-500/40" : "text-no border-no/40"}`}
         >
           {integrity.valid ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
-          {integrity.valid ? "Chain verified" : `Broken at block ${integrity.brokenAt}`} · {integrity.length} blocks
+          {integrity.valid
+            ? "Chain verified"
+            : `Broken at block ${integrity.brokenAt}: ${integrity.reason}`}{" "}
+          · {integrity.length} blocks
         </div>
       </div>
 
+      {/* Be explicit about what this page did and did not check. Dilithium
+          signatures can only be verified by the Rust service, so claiming a
+          blanket "verified" over remote blocks would be overstating it. */}
+      <p className="text-xs text-muted">
+        {integrity.verifiedLocal} block{integrity.verifiedLocal === 1 ? "" : "s"} re-derived and
+        signature-checked in-process.
+        {integrity.unverifiedRemote > 0 && (
+          <>
+            {" "}
+            {integrity.unverifiedRemote} post-quantum block
+            {integrity.unverifiedRemote === 1 ? "" : "s"} were minted by the Rust service — verify
+            those with <code className="text-gray-300">GET /verify</code> on the mint service (or{" "}
+            <code className="text-gray-300">make verify-chain</code>).
+          </>
+        )}
+      </p>
+
       {blocks.length === 0 ? (
         <div className="card p-8 text-center text-muted">
-          No results minted yet. Resolve a market by supermajority vote or oracle confirmation to
-          append the first block.
+          No results minted yet. Resolve a market by quadratic supermajority vote or oracle
+          confirmation to append the first block.
         </div>
       ) : (
         <div className="space-y-3">
@@ -68,8 +88,15 @@ export default function ChainPage() {
                   <span className={`chip ${b.outcome === "YES" ? "text-emerald-400 border-emerald-500/40" : "text-no border-no/40"}`}>
                     {b.outcome}
                   </span>
-                  <span className={`chip ${b.backend === "rust-pq" ? "text-emerald-400 border-emerald-500/40" : "text-amber-400 border-amber-500/40"}`}>
-                    {b.backend === "rust-pq" ? "Rust PQ" : "simulated PQ"}
+                  <span
+                    className={`chip ${b.backend === "rust-pq" ? "text-emerald-400 border-emerald-500/40" : "text-amber-400 border-amber-500/40"}`}
+                    title={
+                      b.backend === "rust-pq"
+                        ? "ML-KEM-768 + ML-DSA-65 in the Rust mint service"
+                        : "Classical X25519 + Ed25519 fallback — real cryptography, but not post-quantum"
+                    }
+                  >
+                    {b.backend === "rust-pq" ? "post-quantum" : "classical fallback"}
                   </span>
                 </div>
               </div>

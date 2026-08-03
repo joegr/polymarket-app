@@ -7,7 +7,7 @@ const trunc = (s: string, n = 18) => (s && s.length > n * 2 ? `${s.slice(0, n)}â
 
 export default function MintReceiptCard({ mint }: { mint: any }) {
   if (!mint) return null;
-  const simulated = mint.backend === "ts-fallback";
+  const classical = mint.backend === "ts-fallback";
   return (
     <div className="card p-6 border-emerald-500/30">
       <h3 className="font-semibold flex items-center gap-2 mb-1">
@@ -16,8 +16,10 @@ export default function MintReceiptCard({ mint }: { mint: any }) {
       <p className="text-muted text-xs mb-4">
         Result <b className="text-white">{mint.outcome}</b> hashed, encrypted, and signed at{" "}
         {shortTime(mint.mintedAt)}.{" "}
-        <span className={simulated ? "text-amber-400" : "text-emerald-400"}>
-          {simulated ? "Simulated PQ (standalone fallback)" : "Rust post-quantum backend"}
+        <span className={classical ? "text-amber-400" : "text-emerald-400"}>
+          {classical
+            ? "Classical fallback (X25519 + Ed25519) â€” verifiable, but not post-quantum"
+            : "Rust post-quantum backend (ML-KEM-768 + ML-DSA-65)"}
         </span>
       </p>
 

@@ -14,6 +14,13 @@ help: ## Show this help
 env: ## Create .env from the template if missing
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 
+## ---- Tests ----
+.PHONY: test
+test: ## Run every test suite (web, Rust mint, Python oracle)
+	npm run verify
+	cd backend/rust && cargo test
+	cd backend/python && python -m unittest discover -s tests
+
 ## ---- Docker Compose (production-style) ----
 .PHONY: up
 up: env ## Build + start the full stack (web + mint + oracle)

@@ -67,11 +67,35 @@ def _stub(q: OracleQuery, reason: str) -> OracleResult:
 
 
 def _outcome_from_scores(home: int, away: int, expected: Optional[str]) -> str:
-    """Map a final score to YES/NO. Default: YES if the queried/home side wins."""
+    """Map a final score to YES/NO according to the market's stated condition.
+
+    `expected` is the market's own resolution criterion ("Argentina win",
+    "draw", "Lakers do not win", ...). Both branches of the previous version
+    returned the same thing, so the condition was decorative: a "will they
+    draw?" market resolved as if it asked "will they win?".
+
+    Anything we cannot interpret is treated as the default win condition, and
+    the caller reports the mapping in `detail` so a human can check it.
+    """
     home_won = home > away
-    if expected and "win" in expected.lower():
-        return "YES" if home_won else "NO"
-    return "YES" if home_won else "NO"
+    drew = home == away
+    text = (expected or "").lower()
+
+    # Order matters: the compound phrases have to be tested before the simple
+    # ones they contain ("not lose" contains "lose", "not win" contains "win").
+    if any(k in text for k in ("not lose", "avoid defeat", "unbeaten", "avoid losing")):
+        condition = home_won or drew
+    elif any(k in text for k in ("not win", "fail to win", "n't win")):
+        condition = not home_won
+    elif any(k in text for k in ("draw", "tie")):
+        condition = drew
+    elif any(k in text for k in ("lose", "loss", "defeat")):
+        condition = not home_won and not drew
+    else:
+        # Default, and the plain "... win" case: did the queried side win?
+        condition = home_won
+
+    return "YES" if condition else "NO"
 
 
 async def _verify_apple_sports(q: OracleQuery) -> OracleResult:
@@ -95,7 +119,10 @@ async def _verify_apple_sports(q: OracleQuery) -> OracleResult:
             provider=q.provider,
             source=base,
             derivedOutcome=outcome,
-            detail=f"Apple Sports final {home}-{away} for '{q.query}' -> {outcome}.",
+            detail=(
+                f"Apple Sports final {home}-{away} for '{q.query}'; condition "
+                f"'{q.expected or 'wins outright'}' -> {outcome}."
+            ),
             live=True,
             raw=data,
         )
@@ -123,7 +150,10 @@ async def _verify_fifa(q: OracleQuery) -> OracleResult:
             provider=q.provider,
             source=base,
             derivedOutcome=outcome,
-            detail=f"FIFA official result {home}-{away} for '{q.query}' -> {outcome}.",
+            detail=(
+                f"FIFA official result {home}-{away} for '{q.query}'; condition "
+                f"'{q.expected or 'wins outright'}' -> {outcome}."
+            ),
             live=True,
             raw=data,
         )

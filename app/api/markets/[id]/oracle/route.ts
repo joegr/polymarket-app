@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, getUser } from "@/lib/store";
+import { getMarket } from "@/lib/store";
+import { guardResponse, requireAdmin } from "@/lib/auth";
 import { publicMarket } from "@/lib/market-service";
 import { confirmOracleOutcome, runOracleCheck } from "@/lib/oracle-service";
 
@@ -7,14 +8,20 @@ import { confirmOracleOutcome, runOracleCheck } from "@/lib/oracle-service";
 //   action="verify"  -> query Apple Sports / FIFA and stash the result
 //   action="confirm" -> mint the (optionally admin-overridden) outcome
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const market = db.markets.find((m) => m.id === params.id);
+  const market = getMarket(params.id);
   if (!market) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const { action, actorId, outcome } = await req.json();
-  const actor = getUser(actorId);
-  if (!actor || actor.role !== "admin") {
-    return NextResponse.json({ error: "Admin privileges required" }, { status: 403 });
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
+
+  const guard = requireAdmin(req, body?.actorId);
+  if (!guard.ok) return guardResponse(guard);
+
+  const { action, outcome } = body ?? {};
   if (market.resolutionMode !== "oracle") {
     return NextResponse.json({ error: "Market is not oracle-resolved" }, { status: 400 });
   }
@@ -29,7 +36,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   if (action === "confirm") {
-    const result = await confirmOracleOutcome(market, actorId, outcome);
+    if (outcome !== undefined && outcome !== "YES" && outcome !== "NO") {
+      return NextResponse.json({ error: "Invalid outcome" }, { status: 400 });
+    }
+    const result = await confirmOracleOutcome(market, guard.user.id, outcome);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
     return NextResponse.json({ ...result, market: publicMarket(market) });
   }
