@@ -21,7 +21,7 @@ Only `web` is exposed publicly. `mint` and `oracle` stay on the private network.
         ┌─────────┴──────────┐
         ▼                    ▼
   ┌──────────┐         ┌──────────┐
-  │  oracle  │────────▶│   mint   │  Dilithium3 + Kyber768 + SHA3-256
+  │  oracle  │────────▶│   mint   │  ML-DSA-65 + ML-KEM-768 + SHA3-256
   │ (python) │  mint   │  (rust)  │  persistent identity + ledger
   └──────────┘         └────┬─────┘
                             ▼
@@ -77,20 +77,43 @@ manager instead of committing values.
 
 ## Why the mint service is stateful
 
-The mint node signs every ledger block with a **Dilithium3** key generated on
-first boot and persisted to `KEY_PATH`. If that key were regenerated on restart,
-all previously-signed blocks would fail verification. Persisting the keypair (a
-named volume in Compose, a PVC in Kubernetes) keeps the entire chain verifiable
-forever. Back up the volume to back up the identity.
+The mint node signs every ledger block with an **ML-DSA-65 (Dilithium3)** key
+generated on first boot and persisted to `KEY_PATH` (created `0600`, before the
+secret is written to it). Each block also embeds the full public key that signed
+it, so verification uses the key recorded in the block rather than whatever key
+the node currently holds — a rotation no longer invalidates history. Persisting
+the keypair (a named volume in Compose, a PVC in Kubernetes) is still what keeps
+the node's *identity* stable. Back up the volume to back up the identity.
+
+The ledger is written through a temp file and renamed, so a crash mid-write
+cannot leave a truncated `ledger.json` that fails to parse and silently resets
+the chain to empty.
 
 ## Standalone / degraded modes
 
 The web app is intentionally resilient and never hard-depends on the backends:
-- No `MINT_SERVICE_URL` (or unreachable) → uses a clearly-labelled **simulated**
-  PQ signer (HMAC-SHA3) so the app stays fully functional.
+- No `MINT_SERVICE_URL` (or unreachable) → uses the **classical fallback**
+  (ephemeral X25519 + SHA3-256 KDF + AES-256-GCM, Ed25519 signatures). This is
+  a real, independently verifiable cryptosystem with the same framing and
+  domain separation as the Rust service — it is simply not post-quantum, and
+  every receipt is labelled `ts-fallback` so the two can never be confused.
 - No `ORACLE_SERVICE_URL` (or unreachable) → uses a deterministic oracle stub.
+  Stub results carry `live: false` and are shown as "offline stub" in the UI.
 
 `GET /api/health` reports which mode each dependency is in.
+
+## Admin access
+
+Every privileged route (market approval, closing trading, oracle verify/confirm,
+manual resolution, `/api/admin/stats`) goes through `lib/auth.ts`:
+
+- `ADMIN_API_KEY` set → callers must present it as `x-predixion-admin-key`.
+- Not set, `NODE_ENV != production` → the demo identity switcher works, and the
+  actor id in the request body is trusted. Development only.
+- Not set, `NODE_ENV=production` → admin routes **fail closed** with 503.
+
+The compose and Kubernetes manifests wire `ADMIN_API_KEY` through; set a real
+value before exposing the app.
 
 ## Configuration reference
 
@@ -100,7 +123,8 @@ See `.env.example`. Key variables:
 | --- | --- | --- |
 | `MINT_SERVICE_URL` | web, oracle | Where to reach the Rust mint service |
 | `ORACLE_SERVICE_URL` | web | Where to reach the Python oracle |
-| `PREDIXION_SIGNING_SECRET` | web | Seed for the simulated fallback signer |
+| `PREDIXION_SIGNING_SECRET` | web | Seed for the classical fallback identity (Ed25519 + X25519) |
+| `ADMIN_API_KEY` | web | Gates all admin actions; required in production |
 | `LEDGER_PATH` / `KEY_PATH` | mint | Persistent ledger + identity paths |
 | `APPLE_SPORTS_API_URL` / `FIFA_API_URL` (+ keys) | oracle | Live data sources |
 | `WEB_PORT` / `MINT_PORT` / `ORACLE_PORT` | compose | Host port mappings |

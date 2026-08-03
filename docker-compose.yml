@@ -16,6 +16,8 @@ services:
       - MINT_SERVICE_URL=http://mint:8080
       - ORACLE_SERVICE_URL=http://oracle:8000
       - PREDIXION_SIGNING_SECRET=${PREDIXION_SIGNING_SECRET:-change-me-in-production}
+      # Required for admin actions once NODE_ENV=production; see .env.example.
+      - ADMIN_API_KEY=${ADMIN_API_KEY:-}
     depends_on:
       mint:
         condition: service_healthy

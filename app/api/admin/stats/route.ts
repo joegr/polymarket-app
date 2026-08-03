@@ -1,9 +1,19 @@
-import { NextResponse } from "next/server";
-import { db } from "@/lib/store";
-import { platformStats, publicMarket } from "@/lib/market-service";
+import { NextRequest, NextResponse } from "next/server";
+import { db, publicUser } from "@/lib/store";
+import { guardResponse, requireAdmin } from "@/lib/auth";
+import { platformStats, syncMarketStatus } from "@/lib/market-service";
 import { priceYes } from "@/lib/lmsr";
+import { computeTally } from "@/lib/voting-service";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+// Operator analytics. This is privileged data — revenue, exposure, and the
+// full market book — and used to be readable by anyone who knew the URL. The
+// admin page's client-side role check was decoration, not access control.
+export async function GET(req: NextRequest) {
+  const guard = requireAdmin(req, req.nextUrl.searchParams.get("actorId"));
+  if (!guard.ok) return guardResponse(guard);
+
   const stats = platformStats();
 
   // fee accrual over time (cumulative) from trades
@@ -21,26 +31,36 @@ export async function GET() {
     byCategory[m.category] = (byCategory[m.category] || 0) + m.volume;
   }
 
-  const markets = db.markets.map((m) => ({
-    id: m.id,
-    title: m.title,
-    category: m.category,
-    status: m.status,
-    probYes: priceYes(m),
-    volume: m.volume,
-    feesCollected: m.feesCollected,
-    liquiditySubsidy: m.liquiditySubsidy,
-    b: m.b,
-    closeAt: m.closeAt,
-    resolution: m.resolution,
-    createdBy: m.createdBy,
-  }));
+  const markets = db.markets.map((m) => {
+    syncMarketStatus(m);
+    const tally = m.resolutionMode === "voting" && m.status !== "resolved" ? computeTally(m) : null;
+    return {
+      id: m.id,
+      title: m.title,
+      category: m.category,
+      status: m.status,
+      resolutionMode: m.resolutionMode,
+      probYes: priceYes(m),
+      volume: m.volume,
+      feesCollected: m.feesCollected,
+      liquiditySubsidy: m.liquiditySubsidy,
+      payoutsTotal: m.payoutsTotal ?? 0,
+      b: m.b,
+      closeAt: m.closeAt,
+      resolution: m.resolution,
+      createdBy: m.createdBy,
+      // Operators need to see which markets are stuck short of a supermajority.
+      voteLeader: tally?.leader ?? null,
+      voteLeaderPct: tally?.leaderPct ?? null,
+      voteTurnout: tally?.turnout ?? null,
+    };
+  });
 
   return NextResponse.json({
     stats,
     feeSeries,
     categoryVolume: Object.entries(byCategory).map(([name, value]) => ({ name, value })),
     markets,
-    users: db.users,
+    users: db.users.map(publicUser),
   });
 }

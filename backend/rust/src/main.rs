@@ -111,6 +111,20 @@ async fn mint(
     if req.payload.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "payload required".to_string()));
     }
+    if req.market_id.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "marketId required".to_string()));
+    }
+    // The outcome is signed into an immutable ledger entry; refuse anything
+    // that isn't one of the two settleable values rather than notarising it.
+    if req.outcome != "YES" && req.outcome != "NO" {
+        return Err((StatusCode::BAD_REQUEST, "outcome must be YES or NO".to_string()));
+    }
+    if req.resolution_mode != "voting" && req.resolution_mode != "oracle" {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "resolutionMode must be voting or oracle".to_string(),
+        ));
+    }
     let block = state.ledger.mint(
         &state.signer,
         MintInput {
@@ -130,5 +144,7 @@ async fn chain_handler(State(state): State<Arc<AppState>>) -> Json<Vec<chain::Bl
 }
 
 async fn verify_handler(State(state): State<Arc<AppState>>) -> Json<chain::VerifyResult> {
-    Json(state.ledger.verify(&state.signer))
+    // Verification uses the key recorded in each block, not the node's current
+    // key, so a rotated identity doesn't invalidate history.
+    Json(state.ledger.verify())
 }

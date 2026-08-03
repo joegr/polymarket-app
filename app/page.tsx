@@ -123,7 +123,7 @@ export default function Home() {
                   <div className="flex items-center gap-2 mb-1">
                     <span className="chip">{m.category}</span>
                     <span className={`chip ${m.resolutionMode === "oracle" ? "text-brand2 border-brand/40" : "text-amber-400 border-amber-500/40"}`}>
-                      {m.resolutionMode === "oracle" ? "oracle" : "vote"}
+                      {m.resolutionMode === "oracle" ? "oracle" : "quadratic vote"}
                     </span>
                     <span className={`chip ${STATUS_STYLE[m.status] || ""}`}>{m.status}</span>
                   </div>

@@ -5,6 +5,10 @@ import { PlusCircle, Info } from "lucide-react";
 import { useUser } from "@/components/UserProvider";
 
 const CATEGORIES = ["Crypto", "Politics", "Tech", "Sports", "Economics", "Culture", "Science"];
+// Mirrors CONFIG.minB / CONFIG.maxB. The server clamps regardless; this keeps
+// the form from proposing a value it knows will be adjusted.
+const MIN_B = 20;
+const MAX_B = 5000;
 const PROVIDERS = [
   { value: "apple-sports", label: "Apple Sports" },
   { value: "fifa", label: "FIFA" },
@@ -13,7 +17,7 @@ const PROVIDERS = [
 
 export default function CreatePage() {
   const router = useRouter();
-  const { current } = useUser();
+  const { current, actorHeaders } = useUser();
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -26,17 +30,20 @@ export default function CreatePage() {
     oracleProvider: "apple-sports",
     oracleQuery: "",
     oracleExpected: "",
+    oracleEndpoint: "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const update = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async () => {
     setSubmitting(true);
+    setError(null);
     const res = await fetch("/api/markets", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...actorHeaders() },
       body: JSON.stringify({
         title: form.title,
         description: form.description,
@@ -52,17 +59,22 @@ export default function CreatePage() {
                 provider: form.oracleProvider,
                 query: form.oracleQuery,
                 expected: form.oracleExpected,
+                endpoint: form.oracleEndpoint || undefined,
               }
             : undefined,
         createdBy: current?.id,
       }),
     });
     setSubmitting(false);
-    if (res.ok) {
-      const m = await res.json();
-      setDone(true);
-      setTimeout(() => router.push(`/market/${m.id}`), 1200);
+    if (!res.ok) {
+      // A rejected submission used to leave the form silently unchanged.
+      const body = await res.json().catch(() => ({}));
+      setError(body.error || "Could not submit this market.");
+      return;
     }
+    const m = await res.json();
+    setDone(true);
+    setTimeout(() => router.push(`/market/${m.id}`), 1200);
   };
 
   const issues: string[] = [];
@@ -71,6 +83,10 @@ export default function CreatePage() {
     issues.push("Resolution criteria must be at least 11 characters.");
   if (form.resolutionMode === "oracle" && form.oracleQuery.trim().length === 0)
     issues.push("Oracle markets need a query / selector.");
+  if (form.resolutionMode === "oracle" && form.oracleProvider === "custom" && !form.oracleEndpoint.trim())
+    issues.push("Custom oracle markets need an endpoint URL.");
+  if (new Date(form.closeAt).getTime() - Date.now() < 5 * 60_000)
+    issues.push("Close time must be at least 5 minutes from now.");
   if (!current) issues.push("Select an identity in the header to submit.");
   const valid = issues.length === 0;
 
@@ -181,11 +197,22 @@ export default function CreatePage() {
               <label className="label">Expected condition</label>
               <input
                 className="input"
-                placeholder="e.g. Argentina win"
+                placeholder="e.g. Argentina win / draw / do not lose"
                 value={form.oracleExpected}
                 onChange={(e) => update("oracleExpected", e.target.value)}
               />
             </div>
+            {form.oracleProvider === "custom" && (
+              <div className="sm:col-span-3">
+                <label className="label">Endpoint URL</label>
+                <input
+                  className="input"
+                  placeholder="https://example.com/results"
+                  value={form.oracleEndpoint}
+                  onChange={(e) => update("oracleEndpoint", e.target.value)}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -205,7 +232,8 @@ export default function CreatePage() {
             <label className="label">Liquidity (b) — higher = deeper book</label>
             <input
               type="number"
-              min={20}
+              min={MIN_B}
+              max={MAX_B}
               className="input"
               value={form.b}
               onChange={(e) => update("b", Number(e.target.value))}
@@ -227,6 +255,10 @@ export default function CreatePage() {
               <li key={i}>• {i}</li>
             ))}
           </ul>
+        )}
+
+        {error && (
+          <p className="text-xs text-no bg-no/10 border border-no/30 rounded-xl p-3">{error}</p>
         )}
 
         <button onClick={submit} disabled={!valid || submitting || done} className="btn-brand w-full">

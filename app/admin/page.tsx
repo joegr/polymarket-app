@@ -9,6 +9,7 @@ import {
   Users,
   Layers,
   TrendingUp,
+  Vote,
 } from "lucide-react";
 import {
   Area,
@@ -25,26 +26,56 @@ import { useUser } from "@/components/UserProvider";
 import { usd, pct } from "@/lib/format";
 
 export default function AdminPage() {
-  const { current } = useUser();
+  const { current, actorHeaders } = useUser();
   const [data, setData] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/stats", { cache: "no-store" });
+    if (!current) return;
+    const res = await fetch(`/api/admin/stats?actorId=${encodeURIComponent(current.id)}`, {
+      cache: "no-store",
+      headers: actorHeaders(),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setError(body.error || "Backend access denied");
+      setData(null);
+      return;
+    }
+    setError(null);
     setData(await res.json());
-  }, []);
+  }, [current, actorHeaders]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (!current || current.role !== "admin") {
+  // The gate that matters is the one on `/api/admin/stats`; this branch only
+  // decides what to render. It used to be the *only* check, which meant the
+  // data was one un-authenticated fetch away for anyone.
+  if (!current || current.role !== "admin" || error) {
     return (
       <div className="card p-8 text-center">
         <ShieldAlert size={32} className="mx-auto text-amber-400" />
         <h2 className="font-semibold mt-3">Backend access required</h2>
         <p className="text-muted text-sm mt-1">
-          Switch to the <b>Platform Admin</b> identity (top-right) to view operator analytics.
+          {error ?? (
+            <>
+              Switch to the <b>Platform Admin</b> identity (top-right) to view operator analytics.
+            </>
+          )}
         </p>
+        {error && (
+          // A browser cannot hold ADMIN_API_KEY safely, so when one is
+          // configured the demo console is deliberately locked out and admin
+          // actions are server-to-server only. Say so, rather than leaving the
+          // operator wondering why the identity switcher stopped working.
+          <p className="text-muted text-xs mt-3 max-w-md mx-auto">
+            Admin routes require the <code className="text-gray-300">x-predixion-admin-key</code>{" "}
+            header. Unset <code className="text-gray-300">ADMIN_API_KEY</code> for local demo
+            access, or drive these endpoints from a trusted backend.
+          </p>
+        )}
       </div>
     );
   }
@@ -74,8 +105,10 @@ export default function AdminPage() {
         <KPI icon={<Activity size={16} />} label="Total trades" value={String(stats.totalTrades)} />
         <KPI icon={<Layers size={16} />} label="Open markets" value={String(stats.openMarkets)} />
         <KPI icon={<ShieldAlert size={16} />} label="Pending review" value={String(stats.pendingMarkets)} tone={stats.pendingMarkets > 0 ? "bad" : undefined} />
+        <KPI icon={<Vote size={16} />} label="Awaiting settlement" value={String(stats.votingMarkets)} tone={stats.votingMarkets > 0 ? "bad" : undefined} />
         <KPI icon={<TrendingUp size={16} />} label="Resolved" value={String(stats.resolvedMarkets)} />
         <KPI icon={<Users size={16} />} label="Active traders" value={String(stats.traders)} />
+        <KPI icon={<DollarSign size={16} />} label="Paid out" value={usd(stats.totalPayouts)} />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
@@ -127,6 +160,7 @@ export default function AdminPage() {
                 <th className="py-2">Market</th>
                 <th>Status</th>
                 <th className="text-right">YES prob</th>
+                <th className="text-right">Vote standing</th>
                 <th className="text-right">Volume</th>
                 <th className="text-right">Fees</th>
                 <th className="text-right">Max exposure</th>
@@ -146,6 +180,13 @@ export default function AdminPage() {
                     }`}>{m.status}{m.resolution ? `: ${m.resolution}` : ""}</span>
                   </td>
                   <td className="text-right">{pct(m.probYes)}</td>
+                  <td className="text-right text-muted">
+                    {m.voteLeader
+                      ? `${m.voteLeader} ${pct(m.voteLeaderPct)} · ${pct(m.voteTurnout)} turnout`
+                      : m.resolutionMode === "voting" && m.status !== "resolved"
+                        ? "no ballots"
+                        : "—"}
+                  </td>
                   <td className="text-right">{usd(m.volume)}</td>
                   <td className="text-right text-emerald-400">{usd(m.feesCollected)}</td>
                   <td className="text-right text-amber-400">{usd(m.liquiditySubsidy)}</td>

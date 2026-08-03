@@ -15,7 +15,7 @@ const nav = [
 
 export default function Header() {
   const path = usePathname();
-  const { users, current, setCurrentId } = useUser();
+  const { users, current, balance, setCurrentId } = useUser();
 
   return (
     <header className="sticky top-0 z-30 backdrop-blur bg-bg/80 border-b border-line">
@@ -46,7 +46,7 @@ export default function Header() {
         <div className="ml-auto flex items-center gap-3">
           {current && (
             <div className="hidden sm:flex items-center gap-1.5 text-sm text-emerald-400 font-medium">
-              <Wallet size={15} /> {usd(current.balance)}
+              <Wallet size={15} /> {usd(balance)}
             </div>
           )}
           <select

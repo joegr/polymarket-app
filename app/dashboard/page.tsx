@@ -26,8 +26,8 @@ export default function Dashboard() {
 
   const load = useCallback(async () => {
     if (!current) return;
-    const res = await fetch(`/api/me?userId=${current.id}`, { cache: "no-store" });
-    setData(await res.json());
+    const res = await fetch(`/api/me?userId=${encodeURIComponent(current.id)}`, { cache: "no-store" });
+    if (res.ok) setData(await res.json());
   }, [current]);
 
   useEffect(() => {
@@ -36,8 +36,9 @@ export default function Dashboard() {
 
   if (!data || !data.summary) return <p className="text-muted">Loading dashboard...</p>;
 
-  const { summary, positions, trades } = data;
+  const { summary, positions, settled, trades } = data;
   const pnlUp = summary.unrealizedPnl >= 0;
+  const realizedUp = summary.realizedPnl >= 0;
 
   const allocation = positions.map((p: any, i: number) => ({
     name: p.marketTitle.slice(0, 22) + (p.marketTitle.length > 22 ? "..." : ""),
@@ -57,6 +58,12 @@ export default function Dashboard() {
           label="Unrealized P&L"
           value={`${pnlUp ? "+" : ""}${usd(summary.unrealizedPnl)}`}
           tone={pnlUp ? "good" : "bad"}
+        />
+        <KPI
+          icon={realizedUp ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+          label="Realized P&L"
+          value={`${realizedUp ? "+" : ""}${usd(summary.realizedPnl)}`}
+          tone={realizedUp ? "good" : "bad"}
         />
         <KPI icon={<Receipt size={16} />} label="Fees paid" value={usd(summary.totalFeesPaid)} />
       </div>
@@ -129,6 +136,43 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      {/* Settled positions — redeemed at $1/$0, no longer marked to market. */}
+      {settled?.length > 0 && (
+        <div className="card p-6">
+          <h3 className="font-semibold mb-4">Settled positions</h3>
+          <div className="space-y-2">
+            <div className="grid grid-cols-12 text-xs text-muted px-2 pb-1">
+              <span className="col-span-6">Market</span>
+              <span className="col-span-2 text-right">Outcome</span>
+              <span className="col-span-2 text-right">Cost</span>
+              <span className="col-span-2 text-right">Realized</span>
+            </div>
+            {settled.map((s: any) => {
+              const up = s.realizedPnl >= 0;
+              return (
+                <Link
+                  href={`/market/${s.marketId}`}
+                  key={s.id}
+                  className="grid grid-cols-12 items-center px-2 py-2 rounded-lg hover:bg-panel2 text-sm"
+                >
+                  <div className="col-span-6 min-w-0">
+                    <div className="truncate">{s.marketTitle}</div>
+                    <div className="text-xs text-muted">{shortTime(s.settledAt)}</div>
+                  </div>
+                  <span className={`col-span-2 text-right ${s.resolution === "YES" ? "text-emerald-400" : "text-no"}`}>
+                    {s.resolution}
+                  </span>
+                  <span className="col-span-2 text-right text-muted">{usd(s.costBasis)}</span>
+                  <span className={`col-span-2 text-right ${up ? "text-emerald-400" : "text-no"}`}>
+                    {up ? "+" : ""}{usd(s.realizedPnl)}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Trade history */}
       <div className="card p-6">

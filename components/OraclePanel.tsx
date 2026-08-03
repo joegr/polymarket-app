@@ -23,6 +23,10 @@ export default function OraclePanel({
   const oracle = market.oracle;
   const check = market.oracleCheck;
   const resolved = market.status === "resolved";
+  // Confirming while people are still trading would settle the market out from
+  // under the last buyer, so the server refuses it — reflect that here rather
+  // than offering a button that always errors.
+  const stillTrading = market.status === "open" || market.status === "pending";
 
   return (
     <div className="card p-6 border-brand/30">
@@ -49,6 +53,11 @@ export default function OraclePanel({
             value={check.derivedOutcome}
             accent={check.derivedOutcome === "YES" ? "good" : "bad"}
           />
+          <Row
+            label="Source type"
+            value={check.live ? "live provider" : "offline stub"}
+            accent={check.live ? "good" : "bad"}
+          />
           <p className="text-xs text-muted pt-1">{check.detail}</p>
           {check.confirmedBy && (
             <p className="text-xs text-emerald-400 pt-1 flex items-center gap-1">
@@ -67,20 +76,34 @@ export default function OraclePanel({
           <button onClick={onVerify} disabled={busy} className="btn-ghost w-full">
             <RefreshCw size={15} className={busy ? "animate-spin" : ""} /> Run verification
           </button>
+          {stillTrading && (
+            <p className="text-xs text-amber-400">
+              Close trading before confirming — settling an open market would hand the last buyer a
+              decided outcome at a live price.
+            </p>
+          )}
           {check && (
             <>
               <button
                 onClick={() => onConfirm()}
-                disabled={busy}
+                disabled={busy || stillTrading}
                 className="btn-brand w-full"
               >
                 <ShieldCheck size={15} /> Confirm &amp; mint {check.derivedOutcome}
               </button>
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => onConfirm("YES")} disabled={busy} className="btn bg-yes text-white text-xs">
+                <button
+                  onClick={() => onConfirm("YES")}
+                  disabled={busy || stillTrading}
+                  className="btn bg-yes text-white text-xs"
+                >
                   Override YES
                 </button>
-                <button onClick={() => onConfirm("NO")} disabled={busy} className="btn bg-no text-white text-xs">
+                <button
+                  onClick={() => onConfirm("NO")}
+                  disabled={busy || stillTrading}
+                  className="btn bg-no text-white text-xs"
+                >
                   Override NO
                 </button>
               </div>
